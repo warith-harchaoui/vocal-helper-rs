@@ -6,6 +6,23 @@ All notable changes to `vocal-helper-rs` are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `stream_asr`: live transcription by Nemotron 3.5 ASR streaming, the Python
+  twin's live default since 2026-11 (paired WER −0.031 [−0.051, −0.008] against
+  the CTC head segment by segment, 24 files). `Listener` hears the whole stream
+  and hands each diarized segment its words, keeping absolute time across
+  decoder resets and filling lost frames with silence. Pure Rust, no native
+  dependency, tested against the same fake engine as the Python twin.
+- Feature `sherpa`: `stream_session::SherpaStream`, the engine for
+  `stream_asr` through the `sherpa-onnx` crate 2.0.3 (Apache-2.0), pinned
+  exactly like `ort`. `tests/parite_stream.rs` finds the same words and word
+  starts as the Python twin on three languages, both on sherpa-onnx 2.0.3.
+  Linked as a shared library: statically, its ONNX Runtime took over
+  `OrtGetApiBase` and broke `ort` when `onnx` and `sherpa` were built together.
+  No endpoint detection: each decoder reset loses the encoder cache, and the
+  Python twin measured that it cost the whole gain of the continuous stream.
+
 ## [0.2.0] - 2026-11-05
 
 The sessions choose their execution provider. Default behaviour changes: a

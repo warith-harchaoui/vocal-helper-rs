@@ -44,11 +44,13 @@ encore écrit est nommé comme tel plutôt que sous-entendu.
 | `accel` | choisir un moteur d'exécution d'après des mesures prises sur l'appareil | **fait** et appliqué par les deux sessions : l'appelant, puis `VOCAL_HELPER_PROVIDER`, puis une mesure sur l'appareil ; repli sur le CPU avec un avertissement ; features `cuda`, `tensorrt`, `coreml`, `directml`, `openvino` |
 | `asr` | l'hôte de la transcription Nemotron 3.5 : front-end NeMo, fenêtres, CTC glouton, mots horodatés, balises de locuteur et d'événement | **fait**, parité prouvée sur les métadonnées et les sorties du vrai graphe |
 | `onnx_meta` | lire les `metadata_props` d'un graphe sans charger ses poids | **fait** |
+| `stream_asr` | la transcription en direct par Nemotron 3.5 ASR en flux, sans le moteur : temps absolu à travers les remises à zéro du décodeur, trames perdues comblées par du silence, mots rendus à chaque segment diarisé dans l'ordre, une fois | **fait**, la logique du `Listener` du jumeau Python, éprouvée contre le même faux moteur |
+| `stream_session` | le moteur de `stream_asr`, par la caisse `sherpa-onnx`, derrière la feature `sherpa` | **fait** : mêmes mots et mêmes débuts de mot que le jumeau Python sur les extraits français, allemand et espagnol de l'export, tous deux sur sherpa-onnx 2.0.3 (`tests/parite_stream.rs`) |
 | liaison ONNX Runtime | piloter le graphe lui-même, par `ort`, derrière la feature `onnx` | **transcription faite** (`asr_session`, `examples/transcribe.rs` ; 4,4 % de WER d'écart au jumeau Python en int8 sur 20 min d'AMI, soit le bruit propre au graphe int8 (le jumeau Python contre lui-même, optimisations du graphe coupées : 4,4 %) ; mel identique à 1,3e-6 près ; RTF 0,05 sur CPU contre 0,022 à 0,028 pour le jumeau Python ; mesuré le 2026-11-05 sur un Apple M2 Max, `tests/jumeau_ami.rs`) ; **diarisation faite** (`diar_session`, `examples/diarize.rs` ; probabilités à 1,7e-6 du jumeau Python sur 3 min d'AMI, compression du cache comprise ; 1,9e-6 sur une autre minute d'AMI, remesuré pour cette version) |
 | chemins payants | Gladia et pyannoteAI, en lot et en direct | pas écrits |
 
 ```sh
-cargo test                                  # 116 tests, parité comprise
+cargo test                                  # 121 tests, parité comprise
 cargo clippy --all-targets -- -D warnings
 ```
 
@@ -120,6 +122,34 @@ cargo run --release --features onnx --example transcribe -- <graphe-asr.onnx> cl
 
 Les deux attendent du 16 kHz et moyennent plusieurs canaux en mono. `diarize` écrit un tour par
 ligne ; avec `--probs <sortie.f32>`, il écrit aussi les probabilités à 10 ms en `f32` petit-boutiste.
+
+### Transcription en direct, feature `sherpa`
+
+```toml
+vocal-helper-rs = { version = "0.2", features = ["sherpa"] }
+```
+
+Le défaut du direct côté Python depuis 2026-11 est Nemotron 3.5 ASR en flux
+(`nvidia/nemotron-3.5-asr-streaming-0.6b`, OpenMDW-1.1) : WER apparié −0,031 contre la tête CTC
+segment par segment, intervalle à 95 % [−0,051 ; −0,008] sur 24 fichiers en direct, avec un délai
+médian par mot de 1,1 s contre 3,8 s. Le modèle est à cache, il doit entendre tout le flux :
+poussé segment par segment, il perd ce qu'il gagne. `stream_session::SherpaStream::listener`
+ouvre l'export int8 que sherpa-onnx publie
+(`sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11`, version `asr-models`) ; on
+lui pousse chaque trame par `feed(t0, rate, pcm)`, et on appelle `take(t0, t1)` pour chaque
+segment diarisé.
+
+`sherpa-onnx` 2.0.3 (Apache-2.0) apporte son propre ONNX Runtime, téléchargé au build. Elle est liée
+en bibliothèque partagée (`libsherpa-onnx-c-api.dylib`, `.so` ou `.dll`) : liée statiquement, son
+ONNX Runtime, plus ancien, prenait le symbole `OrtGetApiBase` pour tout le binaire, et `ort` échouait
+sur « Failed to initialize ORT API » dès que `onnx` et `sherpa` étaient compilées ensemble. En
+partagée, chaque moteur garde le sien, et toute la suite passe avec `--features onnx,sherpa`. Le build
+copie la bibliothèque à côté des exécutables de `target/` ; un binaire qu'on distribue doit l'emporter
+avec lui.
+
+```sh
+VH_NEMOTRON_STREAM_MODEL=<dossier de l'export> cargo test --features sherpa --test parite_stream
+```
 
 ## Un portage ne vaut que sa parité
 

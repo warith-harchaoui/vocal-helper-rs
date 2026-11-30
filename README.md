@@ -42,11 +42,13 @@ written yet is named as such rather than implied.
 | `accel` | choosing an execution provider from measurements taken on the device | **done** and applied by both sessions: caller, then `VOCAL_HELPER_PROVIDER`, then an on-device measurement; CPU fallback with a warning; features `cuda`, `tensorrt`, `coreml`, `directml`, `openvino` |
 | `asr` | Nemotron 3.5 transcription host: NeMo front end, windows, greedy CTC, timed words, speaker/event tags | **done**, parity proven on the real graph's metadata and outputs |
 | `onnx_meta` | reading a graph's `metadata_props` without loading its weights | **done** |
+| `stream_asr` | live transcription by Nemotron 3.5 ASR streaming, minus the engine: absolute time across decoder resets, lost frames filled with silence, words handed to each diarized segment in order, once | **done**, the same logic as the Python twin's `Listener`, tested against the same fake engine |
+| `stream_session` | the engine for `stream_asr`, through the `sherpa-onnx` crate, behind the `sherpa` feature | **done**: same words and word starts as the Python twin on the export's French, German and Spanish samples, both on sherpa-onnx 2.0.3 (`tests/parite_stream.rs`) |
 | ONNX Runtime binding | driving the graph itself, through `ort`, behind the `onnx` feature | **transcription done** (`asr_session`, `examples/transcribe.rs`; 4.4 % WER from the Python twin on int8 over 20 min of AMI, which is the int8 graph's own noise floor (the Python twin against itself with graph optimizations off: 4.4 %); same mel to 1.3e-6; RTF 0.05 on CPU against 0.022 to 0.028 for the Python twin; measured 2026-11-05 on an Apple M2 Max, `tests/jumeau_ami.rs`); **diarization done** (`diar_session`, `examples/diarize.rs`; probabilities within 1.7e-6 of the Python twin over 3 min of AMI, cache compression included; 1.9e-6 on another minute of AMI, re-measured for this release) |
 | paid paths | Gladia and pyannoteAI, batch and live | not written |
 
 ```sh
-cargo test                                  # 116 tests, parity included
+cargo test                                  # 121 tests, parity included
 cargo clippy --all-targets -- -D warnings
 ```
 
@@ -71,8 +73,8 @@ frames where two tokens nearly tie flip. `scripts/make_ami_jumeau.py` rewrites t
 vocal-helper-rs = { version = "0.2", features = ["onnx"] }
 ```
 
-Without `onnx` the crate is the pure part (front ends, cache, schedule, segments, CTC decoding) and
-builds on Rust 1.82 with no native dependency. With `onnx` it pulls `ort` 2.0.0-rc.15, which needs
+Without `onnx` the crate is the pure part (front ends, cache, schedule, segments, CTC decoding,
+the streaming listener) and builds on Rust 1.82 with no native dependency. With `onnx` it pulls `ort` 2.0.0-rc.15, which needs
 Rust 1.92 and downloads a prebuilt ONNX Runtime at build time.
 
 One feature per execution provider, each implying `onnx`, each tied to the prebuilt runtimes `ort`
@@ -115,6 +117,32 @@ cargo run --release --features onnx --example transcribe -- <asr-graph.onnx> cli
 
 Both expect 16 kHz and average several channels to mono. `diarize` prints one turn per line and,
 given `--probs <out.f32>`, also writes the 10 ms probabilities as little-endian `f32`.
+
+### Live transcription, feature `sherpa`
+
+```toml
+vocal-helper-rs = { version = "0.2", features = ["sherpa"] }
+```
+
+The live default of the Python twin since 2026-11 is Nemotron 3.5 ASR streaming
+(`nvidia/nemotron-3.5-asr-streaming-0.6b`, OpenMDW-1.1): paired WER −0.031 against the CTC head
+transcribing segment by segment, 95 % interval [−0.051, −0.008] over 24 live files, with a median
+word delay of 1.1 s against 3.8 s. It is a cache-aware model, so it has to hear the whole stream:
+fed one segment at a time it loses the gain. `stream_session::SherpaStream::listener` opens the
+int8 export sherpa-onnx publishes (`sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11`
+in its `asr-models` release); feed it every frame with `feed(t0, rate, pcm)`, and call
+`take(t0, t1)` for each diarized segment.
+
+`sherpa-onnx` 2.0.3 (Apache-2.0) brings its own ONNX Runtime, downloaded at build time. It is linked
+as a shared library (`libsherpa-onnx-c-api.dylib`, `.so` or `.dll`): linked statically, its older runtime
+took over the `OrtGetApiBase` symbol for the whole binary and `ort` failed with "Failed to initialize ORT
+API" as soon as `onnx` and `sherpa` were built together. Shared, each engine keeps its own runtime, and the
+whole test suite passes with `--features onnx,sherpa`. The build copies the library next to the
+executables in `target/`; a binary you ship must carry it alongside.
+
+```sh
+VH_NEMOTRON_STREAM_MODEL=<export folder> cargo test --features sherpa --test parite_stream
+```
 
 ## A port is only worth its parity
 

@@ -50,6 +50,13 @@
 //! `directml`, `openvino`). Un moteur qui refuse de s'enregistrer est sauté
 //! avec un avertissement ; le CPU ferme toujours la marche.
 //!
+//! # La transcription en flux, derrière la feature `sherpa`
+//!
+//! [`stream_asr`] tient l'écoute continue de Nemotron 3.5 ASR en flux — le
+//! défaut du direct côté Python — sans moteur : horloge absolue à travers les
+//! remises à zéro, trames perdues comblées, mots repris par segment diarisé.
+//! `stream_session::SherpaStream` la branche sur la caisse `sherpa-onnx`.
+//!
 //! Les chemins payants (Gladia, pyannoteAI) ne sont pas écrits.
 
 #![forbid(unsafe_code)]
@@ -68,6 +75,9 @@ pub mod onnx_meta;
 pub mod runtime;
 pub mod schedule;
 pub mod segments;
+pub mod stream_asr;
+#[cfg(feature = "sherpa")]
+pub mod stream_session;
 
 pub use accel::{choose, holds_live, AccelError, Provider, Timing, Verdict, PROVIDER_ENV};
 pub use cache::{
@@ -77,3 +87,4 @@ pub use cache::{
 pub use mel::{log_mel, MelError, MelSettings};
 pub use schedule::{Schedule, DEFAULT_LATENCY_S, MAX_SEQUENCE_FRAMES, STREAMING_MODES};
 pub use segments::{segments_from_probabilities, Segment};
+pub use stream_asr::{stream_tokens_to_words, Listener, StreamResult, StreamingRecognizer};

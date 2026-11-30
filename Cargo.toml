@@ -44,10 +44,20 @@ thiserror = "2.0"
 # n'a jamais vue. Une caisse publiée fige ses métadonnées : le plafond se pose
 # avant, pas après.
 ort = { version = "=2.0.0-rc.15", optional = true }
+# Nemotron 3.5 ASR en flux, par le moteur de sherpa-onnx (Apache-2.0). Liée en
+# bibliothèque partagée, pas statiquement : en statique, son ONNX Runtime, plus
+# ancien, fournit le symbole `OrtGetApiBase` à tout le binaire, et `ort` n'obtient
+# plus d'API (« Failed to initialize ORT API » dans `tests/onnx_accel.rs` dès que
+# `onnx` et `sherpa` sont compilées ensemble). En partagée, chacun garde le sien.
+# Épinglée exactement pour la même raison qu'`ort`.
+sherpa-onnx = { version = "=2.0.3", optional = true, default-features = false, features = ["shared"] }
 
 [features]
 default = []
 onnx = ["dep:ort"]
+# La transcription en flux (`stream_session`) ; la logique d'écoute
+# (`stream_asr`) se compile et se teste sans elle.
+sherpa = ["dep:sherpa-onnx"]
 # Les moteurs d'exécution, un par feature, chacun impliquant `onnx`. Ils
 # s'appuient sur les binaires préconstruits qu'`ort` télécharge (ONNX Runtime
 # 1.31.0), qui n'existent que pour certaines cibles : une feature compilée hors
