@@ -2,22 +2,78 @@
 //!
 //! Même export, mêmes trames de 100 ms, même horloge : le texte et le début de
 //! chaque mot doivent être ceux que `vocal_helper.nemotron_stream.Listener`
-//! rend, consignés dans `tests/fixtures/stream_python.json`. Ne tourne que si
+//! rend, consignés dans `tests/fixtures/stream_python.json`.
+//!
 //! `VH_NEMOTRON_STREAM_MODEL` désigne le dossier de l'export, qui porte les
-//! extraits `test_wavs/`.
+//! extraits `test_wavs/`. Sans elle, le test télécharge l'archive (475 Mo) une
+//! fois, par `curl` et `tar`, dans `$VOCAL_HELPER_RS_CACHE`, sinon
+//! `$XDG_CACHE_HOME/vocal-helper-rs` ou `~/.cache/vocal-helper-rs`. En CI
+//! (`CI` défini), il ne télécharge rien et se saute : la CI reste légère, le
+//! conflit de symboles entre `ort` et sherpa s'y voit sans modèle.
 
 #![cfg(feature = "sherpa")]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use vocal_helper_rs::stream_session::SherpaStream;
 
+const MODEL_NAME: &str = "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11";
+
+fn cache_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("VOCAL_HELPER_RS_CACHE") {
+        return Some(PathBuf::from(dir));
+    }
+    if let Some(dir) = std::env::var_os("XDG_CACHE_HOME") {
+        return Some(PathBuf::from(dir).join("vocal-helper-rs"));
+    }
+    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache/vocal-helper-rs"))
+}
+
+fn run(cmd: &mut Command) {
+    let status = cmd.status().expect("commande introuvable");
+    assert!(status.success(), "{cmd:?} : {status}");
+}
+
+/// Le dossier de l'export, téléchargé et extrait une fois si besoin.
+fn model_folder() -> Option<PathBuf> {
+    if let Some(folder) = std::env::var_os("VH_NEMOTRON_STREAM_MODEL") {
+        return Some(PathBuf::from(folder));
+    }
+    let root = cache_dir()?;
+    let folder = root.join(MODEL_NAME);
+    if folder.join("test_wavs/fr.wav").is_file() && folder.join("tokens.txt").is_file() {
+        return Some(folder);
+    }
+    if std::env::var_os("CI").is_some() {
+        return None;
+    }
+    std::fs::create_dir_all(&root).expect("dossier de cache");
+    let archive = root.join(format!("{MODEL_NAME}.tar.bz2"));
+    let url = format!(
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{MODEL_NAME}.tar.bz2"
+    );
+    eprintln!("téléchargement de {url} (475 Mo, une seule fois)");
+    run(Command::new("curl")
+        .args(["-fL", "--retry", "3", "--retry-delay", "5", "-o"])
+        .arg(&archive)
+        .arg(&url));
+    run(Command::new("tar")
+        .arg("-xjf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(&root));
+    let _ = std::fs::remove_file(&archive);
+    Some(folder)
+}
+
 #[test]
 fn le_flux_rend_les_mots_du_jumeau_python() {
-    let Some(folder) = std::env::var_os("VH_NEMOTRON_STREAM_MODEL").map(PathBuf::from) else {
-        eprintln!("VH_NEMOTRON_STREAM_MODEL non défini : test sauté");
+    let Some(folder) = model_folder() else {
+        eprintln!("CI sans VH_NEMOTRON_STREAM_MODEL : test sauté, rien téléchargé");
         return;
     };
+    let folder: &Path = &folder;
     let fixture = std::fs::read_to_string(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stream_python.json"),
     )
@@ -38,7 +94,7 @@ fn le_flux_rend_les_mots_du_jumeau_python() {
                 .map(|s| s.expect("échantillon"))
                 .collect(),
         };
-        let mut listener = SherpaStream::listener(&folder, 4, "cpu").expect("modèle");
+        let mut listener = SherpaStream::listener(folder, 4, "cpu").expect("modèle");
         let step = spec.sample_rate as usize / 10;
         for (i, frame) in audio.chunks(step).enumerate() {
             listener.feed(

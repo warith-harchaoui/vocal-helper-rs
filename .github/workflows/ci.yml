@@ -53,6 +53,13 @@ jobs:
       - name: Tests (unit + integration + doc-tests)
         run: cargo test --all
 
+      # `onnx` and `sherpa` together: statically linked, sherpa's ONNX Runtime took
+      # over `OrtGetApiBase` and every ort session failed to initialise. This catches
+      # it with no model; the parity test skips itself under CI rather than fetch
+      # the 475 MB export, which it does on a workstation.
+      - name: Tests with onnx + sherpa linked together
+        run: cargo test --features onnx,sherpa
+
       # The steps above all build against the committed Cargo.lock, which pins dependency
       # versions no downstream consumer ever sees: a range that has gone bad stays green
       # here while breaking every fresh `cargo add` / `cargo install`. (md2star-rs 0.4.0
