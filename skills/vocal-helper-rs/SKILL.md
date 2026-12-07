@@ -30,7 +30,7 @@ their path.
 
 ```toml
 [dependencies]
-vocal-helper-rs = { version = "0.2", features = ["onnx"] }   # or "cuda", "coreml"…
+vocal-helper-rs = { version = "0.3", features = ["onnx"] }   # or "cuda", "coreml"…
 ```
 
 Without `onnx` the crate builds on Rust 1.82 with no native dependency. With

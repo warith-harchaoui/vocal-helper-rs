@@ -74,7 +74,7 @@ basculent. `scripts/make_ami_jumeau.py` réécrit la fixture.
 
 ```toml
 [dependencies]
-vocal-helper-rs = { version = "0.2", features = ["onnx"] }
+vocal-helper-rs = { version = "0.3", features = ["onnx"] }
 ```
 
 Sans `onnx`, la caisse se réduit à sa partie pure (front-ends, cache, calendrier, segments,
@@ -126,7 +126,7 @@ ligne ; avec `--probs <sortie.f32>`, il écrit aussi les probabilités à 10 ms 
 ### Transcription en direct, feature `sherpa`
 
 ```toml
-vocal-helper-rs = { version = "0.2", features = ["sherpa"] }
+vocal-helper-rs = { version = "0.3", features = ["sherpa"] }
 ```
 
 Le défaut du direct côté Python depuis 2026-11 est Nemotron 3.5 ASR en flux
@@ -221,7 +221,7 @@ refusé.
 ## Ubuntu + NVIDIA
 
 ```toml
-vocal-helper-rs = { version = "0.2", features = ["cuda"] }        # ou "tensorrt"
+vocal-helper-rs = { version = "0.3", features = ["cuda"] }        # ou "tensorrt"
 ```
 
 `ort` 2.0.0-rc.15 télécharge **ONNX Runtime 1.31.0** construit par pyke pour **CUDA 13 seulement** :

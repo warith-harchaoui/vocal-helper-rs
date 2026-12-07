@@ -70,7 +70,7 @@ frames where two tokens nearly tie flip. `scripts/make_ami_jumeau.py` rewrites t
 
 ```toml
 [dependencies]
-vocal-helper-rs = { version = "0.2", features = ["onnx"] }
+vocal-helper-rs = { version = "0.3", features = ["onnx"] }
 ```
 
 Without `onnx` the crate is the pure part (front ends, cache, schedule, segments, CTC decoding,
@@ -121,7 +121,7 @@ given `--probs <out.f32>`, also writes the 10 ms probabilities as little-endian 
 ### Live transcription, feature `sherpa`
 
 ```toml
-vocal-helper-rs = { version = "0.2", features = ["sherpa"] }
+vocal-helper-rs = { version = "0.3", features = ["sherpa"] }
 ```
 
 The live default of the Python twin since 2026-11 is Nemotron 3.5 ASR streaming
@@ -211,7 +211,7 @@ with that warning rather than refused.
 ## Ubuntu + NVIDIA
 
 ```toml
-vocal-helper-rs = { version = "0.2", features = ["cuda"] }        # or "tensorrt"
+vocal-helper-rs = { version = "0.3", features = ["cuda"] }        # or "tensorrt"
 ```
 
 `ort` 2.0.0-rc.15 downloads **ONNX Runtime 1.31.0** built by pyke for **CUDA 13 only**: there is no

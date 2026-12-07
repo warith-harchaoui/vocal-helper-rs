@@ -6,6 +6,8 @@ All notable changes to `vocal-helper-rs` are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 ### Added
 
 - `stream_asr`: live transcription by Nemotron 3.5 ASR streaming, the Python
