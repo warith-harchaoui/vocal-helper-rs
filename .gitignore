@@ -1,2 +1,5 @@
 /target
 Cargo.lock
+
+# unllm review sessions (local working state)
+.unllm/
